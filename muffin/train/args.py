@@ -85,10 +85,7 @@ class TrainingArguments(transformers.TrainingArguments):
     pvi_gamma: float = field(default=0.0, metadata={"help": "The gamma (anchor/threshold) parameter in the PVI-DPO formula."})
     # ================= [Added] VG-DPO parameters =================
     use_vg_dpo: bool = field(default=False, metadata={"help": "Whether to enable VG-DPO with token-level dynamic weighting."})
-    vg_tau: float = field(default=0.5, metadata={"help": "Temperature term in VG-DPO: g_t = sigmoid((D_t - delta) / tau)."})
-    vg_alpha: float = field(default=1.0, metadata={"help": "Scaling factor for the VG-DPO dynamic threshold: delta = mu_D + alpha * sigma_D."})
-    vg_lambda: float = field(default=1.0, metadata={"help": "Visual gain coefficient in VG-DPO, controlling the maximum boost for visual tokens."})
-    vg_lambda_chosen: float = field(default=1.0, metadata={"help": "Lambda parameter used to adjust chosen samples in VG-DPO, controlling the weight decay on the positive branch."})
+    vg_lambda: float = field(default=1.0, metadata={"help": "Reweighting strength for the rejected and corrupted-image branches in VG-DPO."})
     vg_mosaic_size: int = field(default=16, metadata={"help": "Mosaic size used when dynamically computing D_t in VG-DPO."})
     vg_visual_contrast_weight: float = field(default=0.0, metadata={"help": "Weight of the visual contrast loss term. Set to 0.0 to disable it."})
     # ================= Probe monitor parameters =================

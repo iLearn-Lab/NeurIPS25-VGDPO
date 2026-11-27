@@ -14,9 +14,9 @@
 
 <a href='https://openreview.net/pdf?id=DdP4SoPK7L'><img src='https://img.shields.io/badge/Paper-OpenReview-red'></a>
 <a href='https://github.com/Liuwq-bit/VGDPO'><img src='https://img.shields.io/badge/Code-Github-blue?logo=github'></a>
-<a href=''><img src='https://img.shields.io/badge/Model-7B-yellow'></a>
-<a href=''><img src='https://img.shields.io/badge/Model-13B-yellow'></a>
-<a href=''><img src='https://img.shields.io/badge/Dataset-HF-blue'></a>
+<a href=''><img src='https://img.shields.io/badge/VGDPO-LLaVA_1.5_7B-yellow'></a>
+<a href=''><img src='https://img.shields.io/badge/VGDPO-LLaVA_1.5_13B-yellow'></a>
+<a href=''><img src='https://img.shields.io/badge/VGDPO-Muffin_13B-yellow'></a>
 
 </div>
 
@@ -130,61 +130,89 @@ Set `exp_name`, `ckpt`, and `raw_data_path` in the selected training script, the
 
 ```bash
 # LLaVA-v1.5-7B
-bash script/train/train_7b.sh \
-    <vg_tau> <vg_alpha> <vg_lambda> <vg_mosaic_size> \
-    <vg_visual_contrast_weight> <halluc_threshold>
+bash script/train/train_7b.sh
 
 # LLaVA-v1.5-13B
-bash script/train/train_13b.sh \
-    <vg_tau> <vg_alpha> <vg_lambda> <vg_mosaic_size> \
-    <vg_visual_contrast_weight> <halluc_threshold>
+bash script/train/train_13b.sh
 
 # Muffin-13B
-bash script/train/muffin_train_main.sh \
-    <vg_tau> <vg_alpha> <vg_lambda> <vg_mosaic_size> \
-    <vg_visual_contrast_weight> <halluc_threshold>
+bash script/train/muffin_train_main.sh
 ```
 
-All six arguments are optional. The default configuration is:
-
-```bash
-bash script/train/train_7b.sh 10.0 0.0 1.0 256 1.0 0.7
-```
-
-The provided scripts use eight GPUs by default. Adjust `--num_gpus`, batch sizes, gradient accumulation, and the DeepSpeed configuration for your hardware.
+The scripts provide default VG-DPO hyperparameters. Update them directly in the selected script when needed. The provided configuration uses eight GPUs by default; adjust `--num_gpus`, batch sizes, gradient accumulation, and the DeepSpeed configuration for your hardware.
 
 ### Evaluation
 
-The evaluation wrappers take the checkpoint directory as their first argument. Configure dataset paths, GPU IDs, and API credentials near the top of each script before running.
+The evaluation wrappers take the checkpoint directory as their first argument. Before running them, configure the dataset paths, GPU IDs, and API credentials near the top of each script.
 
-#### LLaVA
+#### POPE
+
+1. Download the [COCO 2014 validation images](http://images.cocodataset.org/zips/val2014.zip) and the [POPE annotations](https://github.com/RUCAIBox/POPE).
+2. Place the images in `dataset/pope/val2014` and the annotation files in `dataset/pope/coco_output`.
+3. Run the evaluation:
 
 ```bash
+# LLaVA
 bash script/eval/eval_pope.sh <checkpoint_path>
-bash script/eval/eval_mmhal.sh <checkpoint_path>
-bash script/eval/eval_hallusion.sh <checkpoint_path>
-bash script/eval/eval_amber.sh <checkpoint_path>
+
+# Muffin
+bash script/eval/eval_pope_muffin.sh <checkpoint_path>
 ```
 
-#### Muffin
+#### HallusionBench
+
+1. Download the [questions and annotations](https://github.com/tianyi-lab/HallusionBench/blob/main/HallusionBench.json) and the [images](https://drive.google.com/file/d/1eeO1i0G9BSZTE1yd5XeFwmrbe1hwyf_0/view?usp=sharing).
+2. Place the data under `dataset/hallusion_bench`.
+3. Set `openai_key`, `gpu_id`, and `data_dir` in the selected script.
+4. Run the evaluation:
 
 ```bash
-bash script/eval/eval_pope_muffin.sh <checkpoint_path>
-bash script/eval/eval_mmhal_muffin.sh <checkpoint_path>
+# LLaVA
+bash script/eval/eval_hallusion.sh <checkpoint_path>
+
+# Muffin
 bash script/eval/eval_hallusion_muffin.sh <checkpoint_path>
-bash script/eval/eval_amber_muffin.sh <checkpoint_path>
 ```
 
-MMHal-Bench and HallusionBench use GPT-based evaluators. Set `openai_key` in their shell scripts and, when necessary, update the API endpoint or model in:
+HallusionBench uses a GPT-based evaluator. If necessary, update the API endpoint or model configuration in `eval/hallusion_evaluation.py`.
+
+#### MMHal-Bench
+
+1. Download [MMHal-Bench](https://drive.google.com/file/d/1mQyAbeGgRyiVV6qjVkUI1uY_g9E-bDTH/view?usp=sharing).
+2. Place `mmhal-bench_with_image.jsonl` and `mmhal-bench_answer_template.json` under `dataset/mmhal`.
+3. Set `openai_key`, `gpu_id`, and `data_dir` in the selected script.
+4. Run the evaluation:
+
+```bash
+# LLaVA
+bash script/eval/eval_mmhal.sh <checkpoint_path>
+
+# Muffin
+bash script/eval/eval_mmhal_muffin.sh <checkpoint_path>
+```
+
+MMHal-Bench uses a GPT-based evaluator. If necessary, update the API endpoint or model configuration in:
 
 - `eval/eval_gpt_mmhal.py`
-- `eval/eval_gpt_obj_halbench.py`
-- `eval/hallusion_evaluation.py`
 
-AMBER additionally requires the SpaCy English model:
+#### AMBER
+
+1. Download the official [AMBER repository and data](https://github.com/junyangwang0410/AMBER), including its images.
+2. Place the data under `dataset/amber` and check that `dataset/amber/data/query/query_all_shuffled.json` exists.
+3. Install the supplementary SpaCy model:
 
 ```bash
 python -m spacy download en_core_web_lg
+```
+
+4. Run the evaluation:
+
+```bash
+# LLaVA
+bash script/eval/eval_amber.sh <checkpoint_path>
+
+# Muffin
+bash script/eval/eval_amber_muffin.sh <checkpoint_path>
 ```
 
 ---

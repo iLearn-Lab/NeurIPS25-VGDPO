@@ -1,13 +1,10 @@
 echo "----------Start llava15_train----------"
 
 # Hyperparameters
-vg_tau="${1:-10.0}"
-vg_alpha="${2:-0.0}"
-vg_lambda="${3:-1.0}"
-vg_lambda_chosen=1.0
-vg_mosaic_size="${4:-256}"
-vg_visual_contrast_weight="${5:-1.0}"
-halluc_threshold="${6:-0.7}"
+vg_lambda="${1:-0.6}"  # lambda
+vg_mosaic_size="${2:-32}"
+vg_visual_contrast_weight="${3:-0.4}"  # gamma
+halluc_threshold="${4:-0.7}"  # eta
 
 # Update these paths if your local setup is different.
 task_name=llava15_7b_DPO
@@ -52,7 +49,7 @@ deepspeed --num_gpus 8 muffin/train/train_llava15.py \
     --save_only_model True \
     --data_source_names '' \
     --data_source_weights 1 \
-    --learning_rate 5e-7 \
+    --learning_rate 1e-6 \
     --weight_decay 0.01 \
     --warmup_ratio 0.05 \
     --lr_scheduler_type "constant_with_warmup" \
@@ -76,10 +73,7 @@ deepspeed --num_gpus 8 muffin/train/train_llava15.py \
     --use_pvi_dpo False \
     --pvi_gamma 0.0 \
     --use_vg_dpo True \
-    --vg_tau $vg_tau \
-    --vg_alpha $vg_alpha \
     --vg_lambda $vg_lambda \
-    --vg_lambda_chosen $vg_lambda_chosen \
     --vg_mosaic_size $vg_mosaic_size \
     --vg_visual_contrast_weight $vg_visual_contrast_weight \
     --halluc_threshold $halluc_threshold \

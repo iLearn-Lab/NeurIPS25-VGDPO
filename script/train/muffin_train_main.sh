@@ -3,12 +3,10 @@
 echo "----------Start Muffin (BEiT3) VG-DPO Training----------"
 
 # hyperparameters
-vg_tau="${1:-10.0}"
-vg_alpha="${2:-0.0}"
-vg_lambda="${3:-1.0}"
-vg_mosaic_size="${4:-256}"
-vg_visual_contrast_weight="${5:-1.0}"
-halluc_threshold="${6:-0.7}"
+vg_lambda="${1:-0.8}"  # lambda
+vg_mosaic_size="${2:-32}"
+vg_visual_contrast_weight="${3:-0.0}"  # gamma
+halluc_threshold="${4:-0.7}"  # eta
 
 # paths
 task_name=muffin_13b_DPO
@@ -55,9 +53,9 @@ deepspeed --num_gpus 8 muffin/train/train_muffin_dpo.py \
     --data_source_names '' \
     --data_source_weights 1 \
     --learning_rate 1e-6 \
-    --weight_decay 0. \
+    --weight_decay 0.01 \
     --warmup_ratio 0.05 \
-    --lr_scheduler_type "cosine" \
+    --lr_scheduler_type "constant_with_warmup" \
     --logging_steps 2 \
     --logging_dir checkpoint/$task_name-$exp_name/log \
     --tf32 True \
@@ -74,8 +72,6 @@ deepspeed --num_gpus 8 muffin/train/train_muffin_dpo.py \
     --dpo_beta 0.1 \
     --dpo_alpha 0.0 \
     --use_vg_dpo True \
-    --vg_tau $vg_tau \
-    --vg_alpha $vg_alpha \
     --vg_lambda $vg_lambda \
     --vg_mosaic_size $vg_mosaic_size \
     --vg_visual_contrast_weight $vg_visual_contrast_weight \

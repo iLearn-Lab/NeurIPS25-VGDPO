@@ -143,13 +143,10 @@ def vg_dpo_loss(
     reference_chosen_logps_per_token: torch.FloatTensor,
     reference_rejected_logps_per_token: torch.FloatTensor,
     beta_base: float,
-    tau: float,
-    alpha: float,
     lam: float,
     win_weighted_mask: torch.FloatTensor,
     rej_weighted_mask: torch.FloatTensor,
     rej_hallucination_mask: Optional[torch.FloatTensor] = None,
-    ref_mosaic_chosen_logps_per_token: Optional[torch.FloatTensor] = None,
     ref_mosaic_rejected_logps_per_token: Optional[torch.FloatTensor] = None,
     training_progress: float = 1.0,
 ) -> Tuple[torch.FloatTensor, torch.FloatTensor, torch.FloatTensor, torch.FloatTensor, torch.FloatTensor]:
@@ -159,13 +156,6 @@ def vg_dpo_loss(
     - Dynamic lambda: lam_eff = lam * training_progress, staying close to the original DPO early and easing compression later
     """
     # ================= 1. Compute the visual dependency score D_t (token level) =================
-    if ref_mosaic_chosen_logps_per_token is not None:
-        D_t_chosen = reference_chosen_logps_per_token - ref_mosaic_chosen_logps_per_token
-        print("[Debug] D_t_chosen: using reference model (fixed)")
-    else:
-        D_t_chosen = policy_chosen_logps_per_token - policy_empty_chosen_logps_per_token
-        print("[Debug] D_t_chosen: using policy model (dynamic)")
-
     if ref_mosaic_rejected_logps_per_token is not None:
         D_t_rejected = reference_rejected_logps_per_token - ref_mosaic_rejected_logps_per_token
         print("[Debug] D_t_rejected: using reference model (fixed)")
@@ -173,28 +163,14 @@ def vg_dpo_loss(
         D_t_rejected = policy_rejected_logps_per_token - policy_empty_rejected_logps_per_token
         print("[Debug] D_t_rejected: using policy model (dynamic)")
 
-    # ================= 2. Compute the dynamic threshold delta (per sequence) =================
-    def _compute_dynamic_delta(D_t, mask):
-        """Compute mu_D and sigma_D independently for each sequence and return per-sequence delta."""
+    # ================= 2. Compute the response-specific mean threshold delta =================
+    def _compute_mean_delta(D_t, mask):
+        """Compute the mean visual-dependency score independently for each sequence."""
         valid_count = mask.sum(dim=-1, keepdim=True).clamp(min=1)  # (B, 1)
         mu_D = (D_t * mask).sum(dim=-1, keepdim=True) / valid_count  # (B, 1)
-        sigma_D = torch.sqrt(((D_t - mu_D) ** 2 * mask).sum(dim=-1, keepdim=True) / valid_count)  # (B, 1)
-        delta = mu_D + alpha * sigma_D  # (B, 1)
-        return delta, mu_D
+        return mu_D
 
-    delta_chosen, mu_D_chosen = _compute_dynamic_delta(D_t_chosen, win_weighted_mask)
-    delta_rejected, mu_D_rejected = _compute_dynamic_delta(D_t_rejected, rej_weighted_mask)
-
-    # ================= 3. Compute the token-level visual gate g_t =================
-    g_t_chosen = torch.relu(torch.tanh((D_t_chosen - delta_chosen) / tau))      # (B, L)
-    g_t_rejected = torch.relu(torch.tanh((D_t_rejected - delta_rejected) / tau)) # (B, L)
-
-    # g_t_chosen = torch.relu((D_t_chosen - delta_chosen) / tau)      # (B, L)
-    # g_t_rejected = torch.relu((D_t_rejected - delta_rejected) / tau) # (B, L)
-
-    # ================= 4. Aggregate into sequence-level g_seq (weighted mean) =================
-    # Positive samples: directly take the weighted mean of g_t over valid tokens
-    g_seq_chosen = (g_t_chosen * win_weighted_mask).sum(dim=-1) / win_weighted_mask.sum(dim=-1).clamp(min=1)  # (B,)
+    delta_rejected = _compute_mean_delta(D_t_rejected, rej_weighted_mask)
 
     # Negative samples: combine with the hallucination mask and count only visually relevant incorrect tokens
     if rej_hallucination_mask is None:
@@ -204,8 +180,8 @@ def vg_dpo_loss(
     # g_t_rej_halluc = g_t_rejected * rej_hallucination_mask
     # g_seq_rejected = (g_t_rej_halluc * rej_weighted_mask).sum(dim=-1) / rej_weighted_mask.sum(dim=-1).clamp(min=1)  # (B,)
 
-    # Visually relevant tokens: valid tokens with g_t > 0
-    visual_token_mask = (g_t_rejected > 0).float() * rej_weighted_mask
+    # Visually dependent tokens follow Equation (5): D_t > mean(D_t).
+    visual_token_mask = (D_t_rejected > delta_rejected).float() * rej_weighted_mask
     visual_token_count = visual_token_mask.sum(dim=-1).clamp(min=1)  # (B,)
 
     # Visual hallucination tokens: visually relevant and hallucinated
@@ -219,8 +195,7 @@ def vg_dpo_loss(
     # Dynamic lambda: lam_eff ≈ 0 early (close to original DPO), lam_eff -> lam later (eases compression)
     lam_eff = lam * training_progress
     beta_chosen = beta_base
-    # beta_rejected = beta_base * (1.0 - lam_eff * halluc_ratio)   # (B,)  <= beta_base
-    beta_rejected = beta_base * (1.0 + lam_eff * halluc_ratio)   # (B,)  <= beta_base
+    beta_rejected = beta_base * (1.0 - lam_eff * halluc_ratio)   # (B,)  <= beta_base
     beta_rejected = torch.clamp(beta_rejected, min=0.0)         # Safety lower bound
 
     print("[Debug] beta_chosen  (seq): {:.4f} (fixed)".format(beta_base))
@@ -263,8 +238,6 @@ def visual_contrast_loss(
     reference_win_logps_per_token: torch.FloatTensor,
     reference_mosaic_win_logps_per_token: torch.FloatTensor,
     beta_base: float,
-    tau: float,
-    alpha: float,
     lam: float,
     win_weighted_mask: torch.FloatTensor,
     training_progress: float = 1.0,
@@ -277,23 +250,19 @@ def visual_contrast_loss(
     - High vision_ratio (strong visual dependence in the positive sample) -> smaller β_mosaic -> weaker mosaic-side gradients -> less indirect suppression of positives
     - Low vision_ratio (the positive sample relies mainly on textual priors) -> β_mosaic ≈ β_base -> normal contrast
     """
-    # ================= 1. Compute the visual dependency score D_t =================
-    D_t_chosen = policy_win_logps_per_token - policy_mosaic_win_logps_per_token
+    # ================= 1. Compute reference-model visual dependency D_t =================
+    D_t_chosen = reference_win_logps_per_token - reference_mosaic_win_logps_per_token
 
-    # ================= 2. Compute the dynamic threshold delta =================
+    # ================= 2. Compute the response-specific mean threshold delta =================
     valid_count = win_weighted_mask.sum(dim=-1, keepdim=True).clamp(min=1)
     mu_D = (D_t_chosen * win_weighted_mask).sum(dim=-1, keepdim=True) / valid_count
-    sigma_D = torch.sqrt(((D_t_chosen - mu_D) ** 2 * win_weighted_mask).sum(dim=-1, keepdim=True) / valid_count)
-    delta = mu_D + alpha * sigma_D
+    delta = mu_D
 
-    # ================= 3. Compute the token-level visual gate g_t =================
-    g_t_chosen = torch.relu(torch.tanh((D_t_chosen - delta) / tau))  # (B, L)
-
-    # ================= 4. Compute the visual-token ratio for positive samples =================
-    visual_chosen_mask = (g_t_chosen > 0).float() * win_weighted_mask
+    # ================= 3. Compute the visual-token ratio for positive samples =================
+    visual_chosen_mask = (D_t_chosen > delta).float() * win_weighted_mask
     vision_ratio = visual_chosen_mask.sum(dim=-1) / win_weighted_mask.sum(dim=-1).clamp(min=1)  # (B,)
 
-    # ================= 5. Compute the adaptive beta =================
+    # ================= 4. Compute the adaptive beta =================
     beta_orig = beta_base  # Fixed on the original-image branch
     lam_eff = lam * training_progress
     beta_mosaic = beta_base * (1.0 - lam_eff * vision_ratio)  # Scale the mosaic branch according to visual ratio
@@ -306,14 +275,14 @@ def visual_contrast_loss(
     # print("[Debug VC] beta_mosaic: mean {:.4f}, max {:.4f}, min {:.4f}".format(
     #     beta_mosaic.mean().item(), beta_mosaic.max().item(), beta_mosaic.min().item()))
 
-    # ================= 6. Compute the log ratio =================
+    # ================= 5. Compute the log ratio =================
     orig_log_ratio_per_token = (policy_win_logps_per_token - reference_win_logps_per_token) * win_weighted_mask
     mosaic_log_ratio_per_token = (policy_mosaic_win_logps_per_token - reference_mosaic_win_logps_per_token) * win_weighted_mask
 
     orig_log_ratio_seq = orig_log_ratio_per_token.sum(dim=-1)      # (B,)
     mosaic_log_ratio_seq = mosaic_log_ratio_per_token.sum(dim=-1)  # (B,)
 
-    # ================= 7. Compute rewards and loss =================
+    # ================= 6. Compute rewards and loss =================
     orig_rewards = beta_orig * orig_log_ratio_seq
     mosaic_rewards = beta_mosaic * mosaic_log_ratio_seq
 
@@ -638,8 +607,6 @@ class LLaVA15DPOTrainer(ZephyrTrainer):
             policy_empty_rej_logp = policy_empty_rej_logp[:, :L_rej_logp]
             # Get the beta scalar and other hyperparameters
             beta_base = inputs['beta'][0].item() if isinstance(inputs['beta'], torch.Tensor) else inputs['beta']
-            tau = getattr(self.args, "vg_tau", 0.5)
-            vg_alpha = getattr(self.args, "vg_alpha", 1.0)
             vg_lambda = getattr(self.args, "vg_lambda", 1.0)
             
             # Compute token masks and weights
@@ -672,10 +639,9 @@ class LLaVA15DPOTrainer(ZephyrTrainer):
                 policy_win_logp, policy_rej_logp,
                 policy_empty_win_logp, policy_empty_rej_logp,
                 ref_win_per_token_logp, ref_rej_per_token_logp,
-                beta_base, tau, vg_alpha, vg_lambda,
+                beta_base, vg_lambda,
                 win_weighted_mask, rej_weighted_mask,
                 rej_hallucination_mask,
-                ref_mosaic_chosen_logps_per_token=ref_win_mosaic_per_token_logp,
                 ref_mosaic_rejected_logps_per_token=ref_rej_mosaic_per_token_logp,
                 training_progress=training_progress,
             )
@@ -695,7 +661,7 @@ class LLaVA15DPOTrainer(ZephyrTrainer):
                         policy_empty_win_logp,
                         ref_win_per_token_logp,
                         ref_win_mosaic_per_token_logp,
-                        beta_base, tau, vg_alpha, vg_lambda,
+                        beta_base, vg_lambda,
                         win_weighted_mask,
                         training_progress=training_progress,
                     )
@@ -1081,8 +1047,6 @@ class MuffinVGDPOTrainer(ZephyrTrainer):
             policy_empty_rej_logp = policy_empty_rej_logp[:, :L_rej_logp]
 
             beta_base = inputs['beta'][0].item() if isinstance(inputs['beta'], torch.Tensor) else inputs['beta']
-            tau = getattr(self.args, "vg_tau", 0.5)
-            vg_alpha = getattr(self.args, "vg_alpha", 1.0)
             vg_lambda = getattr(self.args, "vg_lambda", 1.0)
 
             win_loss_mask = (win_labels[:, 1:].clone() != -100)
@@ -1111,10 +1075,9 @@ class MuffinVGDPOTrainer(ZephyrTrainer):
                 policy_win_logp, policy_rej_logp,
                 policy_empty_win_logp, policy_empty_rej_logp,
                 ref_win_per_token_logp, ref_rej_per_token_logp,
-                beta_base, tau, vg_alpha, vg_lambda,
+                beta_base, vg_lambda,
                 win_weighted_mask, rej_weighted_mask,
                 rej_hallucination_mask,
-                ref_mosaic_chosen_logps_per_token=ref_win_mosaic_per_token_logp,
                 ref_mosaic_rejected_logps_per_token=ref_rej_mosaic_per_token_logp,
                 training_progress=training_progress,
             )
@@ -1132,7 +1095,7 @@ class MuffinVGDPOTrainer(ZephyrTrainer):
                     vc_losses, vc_orig_rewards, vc_mosaic_rewards, vc_vision_ratio = visual_contrast_loss(
                         policy_win_logp, policy_empty_win_logp,
                         ref_win_per_token_logp, ref_win_mosaic,
-                        beta_base, tau, vg_alpha, vg_lambda,
+                        beta_base, vg_lambda,
                         win_weighted_mask, training_progress=training_progress,
                     )
                     vc_loss_val = vc_losses.mean()

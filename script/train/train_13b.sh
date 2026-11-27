@@ -3,13 +3,10 @@
 echo "----------Start llava15_train----------"
 
 # hyperparameters
-vg_tau="${1:-10.0}"
-vg_alpha="${2:-0.0}"
-vg_lambda="${3:-1.0}" # Keep fixed
-vg_lambda_chosen=1.0 # Unused
-vg_mosaic_size="${4:-256}" # For later experiments
-vg_visual_contrast_weight="${5:-1.0}" # For later experiments
-halluc_threshold="${6:-0.7}"
+vg_lambda="${1:-0.6}"  # lambda
+vg_mosaic_size="${2:-32}"
+vg_visual_contrast_weight="${3:-0.4}"  # gamma
+halluc_threshold="${4:-0.7}"  # eta
 
 # Make sure these paths match your local setup
 task_name=llava15_13b_DPO
@@ -56,7 +53,7 @@ deepspeed --num_gpus 8 muffin/train/train_llava15.py \
     --learning_rate 1e-6 \
     --weight_decay 0.01 \
     --warmup_ratio 0.05 \
-    --lr_scheduler_type "cosine" \
+    --lr_scheduler_type "constant_with_warmup" \
     --logging_steps 2 \
     --logging_dir checkpoint/$task_name-$exp_name/log \
     --tf32 True \
@@ -77,10 +74,7 @@ deepspeed --num_gpus 8 muffin/train/train_llava15.py \
     --use_pvi_dpo False \
     --pvi_gamma 0.0 \
     --use_vg_dpo True \
-    --vg_tau $vg_tau \
-    --vg_alpha $vg_alpha \
     --vg_lambda $vg_lambda \
-    --vg_lambda_chosen $vg_lambda_chosen \
     --vg_mosaic_size $vg_mosaic_size \
     --vg_visual_contrast_weight $vg_visual_contrast_weight \
     --halluc_threshold $halluc_threshold \
@@ -89,9 +83,6 @@ deepspeed --num_gpus 8 muffin/train/train_llava15.py \
     --probe_sample_size 200 \
     --probe_eval_steps 10 \
     --probe_data_path $raw_data_path 2>&1 | tee log.txt
-
-    # --lr_scheduler_type "cosine" \
-    # --lr_scheduler_type "constant" \
 
 find checkpoint/$task_name-$exp_name -maxdepth 1 -type f -delete
 
