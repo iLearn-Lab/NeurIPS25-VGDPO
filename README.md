@@ -224,8 +224,7 @@ bash script/eval/eval_amber_muffin.sh <checkpoint_path>
 If you find our work helpful, please consider citing:
 
 ```bibtex
-@inproceedings{
-  liu2026from,
+@inproceedings{liu2026from,
   title={From Squeezing to Grounding: Visual Guided {DPO} for Multimodal Hallucination Mitigation},
   author={Wenqi Liu and Hongxin He and Yunxiao Wang and Xuemeng Song and Yupeng Hu and Yinwei Wei},
   booktitle={The Fortieth Annual Conference on Neural Information Processing Systems},
