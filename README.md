@@ -25,7 +25,8 @@
 
 ## Updates
 
-- **[11/2026]** We release the official implementation of VGDPO, including preprocessing, training, and evaluation code.
+- **[11/2026]** We release the model weights for VGDPO.
+- **[11/2026]** We release the official implementation of VGDPO.
 - **[09/2026]** 🎉🎉🎉 VGDPO was accepted by NeurIPS 2026! 🎉🎉🎉
 
 ---
