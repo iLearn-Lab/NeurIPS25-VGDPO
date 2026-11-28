@@ -10,13 +10,14 @@
 <br>
 <sup>1</sup>Shandong University&#160;&#160;&#160;
 <sup>2</sup>Southern University of Science and Technology
-<br><br>
+<br>
 
 <a href='https://openreview.net/pdf?id=DdP4SoPK7L'><img src='https://img.shields.io/badge/Paper-OpenReview-red'></a>
 <a href='https://github.com/Liuwq-bit/VGDPO'><img src='https://img.shields.io/badge/Code-Github-blue?logo=github'></a>
-<a href=''><img src='https://img.shields.io/badge/VGDPO-LLaVA_1.5_7B-yellow'></a>
-<a href=''><img src='https://img.shields.io/badge/VGDPO-LLaVA_1.5_13B-yellow'></a>
-<a href=''><img src='https://img.shields.io/badge/VGDPO-Muffin_13B-yellow'></a>
+<a href='https://huggingface.co/Tanh01/VGDPO-LLaVA-1.5-7B'><img src='https://img.shields.io/badge/VGDPO-LLaVA_1.5_7B-yellow'></a>
+<a href='https://huggingface.co/Tanh01/VGDPO-LLaVA-1.5-13B'><img src='https://img.shields.io/badge/VGDPO-LLaVA_1.5_13B-yellow'></a>
+<a href='https://huggingface.co/Tanh01/VGDPO-Muffin-13B'><img src='https://img.shields.io/badge/VGDPO-Muffin_13B-yellow'></a>
+
 
 </div>
 
@@ -24,21 +25,21 @@
 
 ## Updates
 
-- **[11/2026]** We release the official implementation of VG-DPO, including preprocessing, training, and evaluation code.
+- **[11/2026]** We release the official implementation of VGDPO, including preprocessing, training, and evaluation code.
 - **[09/2026]** 🎉🎉🎉 VGDPO was accepted by NeurIPS 2026! 🎉🎉🎉
 
 ---
 
 ## Introduction
 
-We present **Visual-Guided Direct Preference Optimization (VG-DPO)**, a framework for mitigating hallucinations in multimodal large language models. VG-DPO uses mosaic-based visual perturbations to strengthen visual grounding during preference optimization and supports an optional visual contrast objective.
+We present **Visual-Guided Direct Preference Optimization (VGDPO)**, a framework for mitigating hallucinations in multimodal large language models. VGDPO uses mosaic-based visual perturbations to strengthen visual grounding during preference optimization and supports an optional visual contrast objective.
 
 This repository provides the official implementation on two multimodal backbones:
 
 - [LLaVA-v1.5](https://github.com/haotian-liu/LLaVA) (7B and 13B)
 - [Muffin](https://github.com/RLHF-V/RLHF-V) (BEiT3, 13B)
 
-The codebase includes reference-log-probability preprocessing, VG-DPO training, probe-sample monitoring, and evaluation on POPE, MMHal-Bench, HallusionBench, and AMBER.
+The codebase includes reference-log-probability preprocessing, VGDPO training, probe-sample monitoring, and evaluation on POPE, MMHal-Bench, HallusionBench, and AMBER.
 
 ---
 
@@ -139,7 +140,7 @@ bash script/train/train_13b.sh
 bash script/train/muffin_train_main.sh
 ```
 
-The scripts provide default VG-DPO hyperparameters. Update them directly in the selected script when needed. The provided configuration uses eight GPUs by default; adjust `--num_gpus`, batch sizes, gradient accumulation, and the DeepSpeed configuration for your hardware.
+The scripts provide default VGDPO hyperparameters. Update them directly in the selected script when needed. The provided configuration uses eight GPUs by default; adjust `--num_gpus`, batch sizes, gradient accumulation, and the DeepSpeed configuration for your hardware.
 
 ### Evaluation
 
